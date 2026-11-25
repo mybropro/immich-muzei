@@ -96,7 +96,7 @@ fun ConfigScreen(
                             value = url,
                             onValueChange = setUrl,
                             label = { Text("Server URL") },
-                            placeholder = { Text("https://immich.example.com") },
+                            placeholder = { Text("https://immich.example.com or http://100.x.y.z:2283") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -164,7 +164,7 @@ fun ConfigScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "1. Enter your Immich server URL (e.g., https://immich.example.com)",
+                            text = "1. Enter your Immich server URL (e.g., https://immich.example.com, or http://100.x.y.z:2283 over Tailscale)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
