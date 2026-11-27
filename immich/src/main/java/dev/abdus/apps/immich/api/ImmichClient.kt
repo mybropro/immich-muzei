@@ -15,6 +15,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Query
 
 private const val HEADER_API_KEY = "x-api-key"
 
@@ -31,8 +32,18 @@ interface ImmichApi {
     @GET("tags")
     suspend fun getTags(): List<ImmichTag>
 
+    @GET("people")
+    suspend fun getPeople(
+        @Query("page") page: Int,
+        @Query("size") size: Int,
+        @Query("withHidden") withHidden: Boolean = false,
+    ): ImmichPeopleResponse
+
     @POST("search/random")
     suspend fun getRandomAssets(@Body request: SearchRandomRequest): List<ImmichAsset>
+
+    @POST("search/smart")
+    suspend fun searchSmart(@Body request: SmartSearchRequest): SmartSearchResponse
 
     @PUT("assets")
     suspend fun updateAssets(@Body request: UpdateAssetsRequest)
@@ -49,6 +60,10 @@ class ImmichClient private constructor(
 
     fun buildAssetThumbnailUrl(assetId: String): String {
         return "${baseUrl}assets/$assetId/thumbnail?size=thumbnail&apiKey=$apiKey"
+    }
+
+    fun buildPersonThumbnailUrl(personId: String): String {
+        return "${baseUrl}people/$personId/thumbnail?apiKey=$apiKey"
     }
 
     fun buildAssetViewUrl(assetId: String): String {
@@ -107,21 +122,48 @@ class ImmichClient private constructor(
 @Serializable
 data class SearchRandomRequest(
     val size: Int = 10,
-    val isFavorite: Boolean? = null,
     // Include exifInfo (file size) in the response so no per-asset request is needed.
     val withExif: Boolean? = true,
-    // Filter assets created after this timestamp (ISO-8601 string expected by the API)
-    val createdAfter: String? = null,
+    // Every condition lives in `filter`: the flat top-level params are deprecated since v3.2
+    // and some (e.g. `type`) are rejected when combined with `filter`.
+    val filter: SearchFilterRequest? = null
+)
+
+/** Smart (CLIP) search, scoped by the same [filter] as the random request it accompanies. */
+@Serializable
+data class SmartSearchRequest(
+    val query: String,
+    val size: Int,
+    val page: Int = 1,
     val filter: SearchFilterRequest? = null
 )
 
 @Serializable
 data class SearchFilterRequest(
     val albumIds: IdsFilterRequest? = null,
+    val personIds: IdsFilterRequest? = null,
     val tagIds: IdsFilterRequest? = null,
+    val isFavorite: BoolFilterRequest? = null,
+    // When the photo was taken. `createdAt` is the upload time, which would drop old photos
+    // that were imported recently.
+    val takenAt: DateFilterRequest? = null,
+    // Matches if any branch matches; used to union albums with people (fields are ANDed).
+    val or: List<SearchFilterRequest>? = null,
     // Only images: the provider and Muzei can't display videos. The top-level `type`
     // is deprecated in v3.2 and rejected (HTTP 400) when combined with `filter`.
+    // Branches inside `or` pass null so the condition is stated once.
     val type: TypeFilterRequest? = TypeFilterRequest(eq = "IMAGE")
+)
+
+@Serializable
+data class BoolFilterRequest(
+    val eq: Boolean? = null
+)
+
+/** Timestamps must be full ISO-8601 instants (e.g. 2026-08-02T04:00:00Z); bare dates get HTTP 400. */
+@Serializable
+data class DateFilterRequest(
+    val gte: String? = null
 )
 
 @Serializable
@@ -181,6 +223,29 @@ data class ImmichTag(
     val id: String,
     val name: String
 )
+
+@Serializable
+data class ImmichPeopleResponse(
+    val people: List<ImmichPerson> = emptyList(),
+    val hasNextPage: Boolean = false
+)
+
+@Serializable
+data class ImmichPerson(
+    val id: String,
+    // Unnamed faces come back with an empty name
+    val name: String = "",
+    val isHidden: Boolean = false
+)
+
+@Serializable
+data class SmartSearchResponse(val assets: SmartSearchAssets)
+
+@Serializable
+data class SmartSearchAssets(val items: List<SmartSearchAsset> = emptyList())
+
+@Serializable
+data class SmartSearchAsset(val id: String)
 
 @Serializable
 data class ImmichExif(

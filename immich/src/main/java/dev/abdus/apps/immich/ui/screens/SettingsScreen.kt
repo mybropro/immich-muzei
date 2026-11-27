@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.HideImage
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,6 +41,7 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -50,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,11 +72,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import dev.abdus.apps.immich.data.ImmichAlbumUiModel
+import dev.abdus.apps.immich.data.ImmichPersonUiModel
 import dev.abdus.apps.immich.provider.isImmichSelectedInMuzei
 import dev.abdus.apps.immich.provider.openMuzeiSourcePicker
 import dev.abdus.apps.immich.ui.AlbumPickerActivity
 import dev.abdus.apps.immich.ui.ConfigActivity
 import dev.abdus.apps.immich.ui.ImmichImageLoader
+import dev.abdus.apps.immich.ui.PeoplePickerActivity
 import dev.abdus.apps.immich.ui.SettingsUiState
 import dev.abdus.apps.immich.ui.SettingsViewModel
 import dev.abdus.apps.immich.ui.TagPickerActivity
@@ -120,9 +126,11 @@ fun SettingsScreen(
         imageLoader = imageLoader,
         onChangeAlbum = { context.startActivity(Intent(context, AlbumPickerActivity::class.java)) },
         onChangeTags = { context.startActivity(Intent(context, TagPickerActivity::class.java)) },
+        onChangePeople = { context.startActivity(Intent(context, PeoplePickerActivity::class.java)) },
         onEditConfig = openConfig,
         onToggleFavoritesOnly = viewModel::toggleFavoritesOnly,
         onCreatedAfterChanged = viewModel::updateFilterDaysBack,
+        onExclusionQueryChanged = viewModel::updateExclusionQuery,
         onLaunchChooseProvider = context::openMuzeiSourcePicker
     )
 }
@@ -135,16 +143,20 @@ private fun ImmichContent(
     imageLoader: ImageLoader,
     onChangeAlbum: () -> Unit,
     onChangeTags: () -> Unit,
+    onChangePeople: () -> Unit,
     onEditConfig: () -> Unit,
     onToggleFavoritesOnly: () -> Unit,
     onCreatedAfterChanged: (Int?) -> Unit,
+    onExclusionQueryChanged: (String) -> Unit,
     onLaunchChooseProvider: () -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var showDateDialog by remember { mutableStateOf(false) }
+    var showExclusionDialog by remember { mutableStateOf(false) }
 
     val selectedAlbums = state.albums.filter { it.id in state.config.selectedAlbumIds }
     val selectedTags = state.tags.filter { it.id in state.config.selectedTagIds }
+    val selectedPeople = state.people.filter { it.id in state.config.selectedPersonIds }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -188,6 +200,17 @@ private fun ImmichContent(
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.surface)
+                    Column(Modifier.clickable(onClick = onChangePeople)) {
+                        NavigationItem(
+                            icon = Icons.Outlined.Person,
+                            title = "People",
+                            summary = summarize(selectedPeople.map { it.name }, empty = "Anyone")
+                        )
+                        if (selectedPeople.isNotEmpty()) {
+                            PersonThumbnails(selectedPeople, imageLoader)
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surface)
                     NavigationItem(
                         icon = Icons.AutoMirrored.Outlined.Label,
                         title = "Tags",
@@ -219,6 +242,13 @@ private fun ImmichContent(
                         summary = dateLabel(state.config.filterPresetDaysBack),
                         modifier = Modifier.clickable { showDateDialog = true }
                     )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surface)
+                    NavigationItem(
+                        icon = Icons.Outlined.HideImage,
+                        title = "Exclude photos matching",
+                        summary = state.config.exclusionQuery.ifBlank { "Off" },
+                        modifier = Modifier.clickable { showExclusionDialog = true }
+                    )
                 }
             }
 
@@ -246,6 +276,49 @@ private fun ImmichContent(
             onDismiss = { showDateDialog = false }
         )
     }
+
+    if (showExclusionDialog) {
+        ExclusionDialog(
+            query = state.config.exclusionQuery,
+            onApply = {
+                showExclusionDialog = false
+                onExclusionQueryChanged(it)
+            },
+            onDismiss = { showExclusionDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ExclusionDialog(
+    query: String,
+    onApply: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by rememberSaveable(query) { mutableStateOf(query) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.HideImage, contentDescription = null) },
+        title = { Text("Exclude photos matching") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Leaves out the 100 closest Smart Search matches for this phrase within your " +
+                        "current selection, e.g. \"bath or tub\". Matches are ranked, not exact. " +
+                        "Clear it to turn this off.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("bath or tub") },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onApply(draft) }) { Text("Apply") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 private fun summarize(names: List<String>, empty: String): String = when {
@@ -286,6 +359,19 @@ private fun AlbumThumbnails(albums: List<ImmichAlbumUiModel>, imageLoader: Image
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PersonThumbnails(people: List<ImmichPersonUiModel>, imageLoader: ImageLoader) {
+    LazyRow(
+        modifier = Modifier.padding(bottom = 16.dp),
+        contentPadding = PaddingValues(start = 56.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(people, key = { it.id }) { person ->
+            PersonAvatar(person, imageLoader, Modifier.size(56.dp))
         }
     }
 }

@@ -15,10 +15,13 @@ private const val KEY_SERVER_URL = "server_url"
 private const val KEY_API_KEY = "api_key"
 private const val KEY_SELECTED_ALBUMS = "selected_albums"
 private const val KEY_SELECTED_TAGS = "selected_tags"
+private const val KEY_SELECTED_PEOPLE = "selected_people"
+private const val KEY_EXCLUSION_QUERY = "exclusion_query"
 private const val KEY_FAVORITES_ONLY = "favorites_only"
 private const val KEY_FILTER_DAYS_BACK = "filter_days_back"
 private const val KEY_CACHED_ALBUMS = "cached_albums_json"  // Cached album metadata
 private const val KEY_CACHED_TAGS = "cached_tags_json"  // Cached tag metadata
+private const val KEY_CACHED_PEOPLE = "cached_people_json"  // Cached person metadata
 private const val KEY_LOADED_ARTWORK_FILTER = "loaded_artwork_filter"
 
 class AppPreferences(context: Context) {
@@ -47,6 +50,14 @@ class AppPreferences(context: Context) {
 
     fun updateSelectedTags(ids: Set<String>) {
         prefs.edit { putStringSet(KEY_SELECTED_TAGS, ids) }
+    }
+
+    fun updateSelectedPeople(ids: Set<String>) {
+        prefs.edit { putStringSet(KEY_SELECTED_PEOPLE, ids) }
+    }
+
+    fun updateExclusionQuery(query: String) {
+        prefs.edit { putString(KEY_EXCLUSION_QUERY, query.trim()) }
     }
 
     fun updateFavoritesOnly(enabled: Boolean) {
@@ -104,11 +115,26 @@ class AppPreferences(context: Context) {
         }
     }
 
+    fun saveCachedPeople(people: List<ImmichPersonUiModel>) {
+        prefs.edit { putString(KEY_CACHED_PEOPLE, Json.encodeToString(people)) }
+    }
+
+    fun getCachedPeople(): List<ImmichPersonUiModel> {
+        val json = prefs.getString(KEY_CACHED_PEOPLE, null) ?: return emptyList()
+        return try {
+            Json.decodeFromString(json)
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     private fun readConfig(): ImmichConfig = ImmichConfig(
         serverUrl = prefs.getString(KEY_SERVER_URL, null)?.normalizeUrl(),
         apiKey = prefs.getString(KEY_API_KEY, null)?.trim().orEmpty().ifBlank { null },
         selectedAlbumIds = prefs.getStringSet(KEY_SELECTED_ALBUMS, null).orEmpty(),
         selectedTagIds = prefs.getStringSet(KEY_SELECTED_TAGS, null).orEmpty(),
+        selectedPersonIds = prefs.getStringSet(KEY_SELECTED_PEOPLE, null).orEmpty(),
+        exclusionQuery = prefs.getString(KEY_EXCLUSION_QUERY, null).orEmpty(),
         favoritesOnly = prefs.getBoolean(KEY_FAVORITES_ONLY, false),
         filterPresetDaysBack = prefs.getInt(KEY_FILTER_DAYS_BACK, -1).takeIf { it != -1 }
     )
@@ -121,6 +147,9 @@ data class ImmichConfig(
     val apiKey: String?,
     val selectedAlbumIds: Set<String> = emptySet(),
     val selectedTagIds: Set<String> = emptySet(),
+    val selectedPersonIds: Set<String> = emptySet(),
+    // Smart Search phrase whose closest matches are left out (e.g. "bath or tub"); blank = off
+    val exclusionQuery: String = "",
     val favoritesOnly: Boolean = false,
     // persisted days-back value for the Taken-at slider (e.g. 7 = last week)
     val filterPresetDaysBack: Int? = null
@@ -133,8 +162,10 @@ data class ImmichConfig(
             serverUrl,
             selectedAlbumIds.sorted(),
             selectedTagIds.sorted(),
+            selectedPersonIds.sorted(),
             favoritesOnly,
-            filterPresetDaysBack
+            filterPresetDaysBack,
+            exclusionQuery
         ).toString()
     val apiBaseUrl: String?
         get() = serverUrl?.let { base ->

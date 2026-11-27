@@ -95,7 +95,7 @@ fun ConfigScreen(
                         value = url,
                         onValueChange = { url = it },
                         label = { Text("Server URL") },
-                        placeholder = { Text("https://immich.example.com") },
+                        placeholder = { Text("https://immich.example.com or http://100.x.y.z:2283") },
                         leadingIcon = { Icon(Icons.Outlined.Dns, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         shape = MaterialTheme.shapes.large,

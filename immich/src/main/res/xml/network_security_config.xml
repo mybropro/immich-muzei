@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Allow plain http:// so a self-hosted Immich server can be reached without TLS,
+  e.g. over Tailscale (http://100.x.y.z:2283 or http://host.tailnet.ts.net:2283)
+  or on the LAN. Tailscale already encrypts the tunnel end to end.
+  Android blocks cleartext by default since API 28; IP ranges can't be scoped
+  here, so cleartext is allowed app-wide. https:// still validates normally.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
