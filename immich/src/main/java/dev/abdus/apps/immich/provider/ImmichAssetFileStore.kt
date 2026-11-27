@@ -7,8 +7,6 @@ import dev.abdus.apps.immich.api.ImmichClient
 import dev.abdus.apps.immich.data.AppPreferences
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import okhttp3.Request
@@ -101,7 +99,8 @@ class ImmichAssetFileStore(private val context: Context) {
                     throw IOException("Truncated download: got $written of $expected bytes")
                 }
             }
-            Files.move(tempFile.toPath(), targetFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            // rename(2) within one directory is atomic, and unlike Files.move works below API 26.
+            if (!tempFile.renameTo(targetFile)) throw IOException("Could not move download into place")
         } finally {
             signal?.setOnCancelListener(null)
             tempFile.delete()
